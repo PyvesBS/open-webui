@@ -51,7 +51,7 @@ def _supports_bm25(client: Qclient) -> bool:
     try:
         version = client.info().version
     except Exception as e:
-        log.warning('Could not read the Qdrant version, native hybrid search stays off: %s', e)
+        log.warning('Could not read the Qdrant version, BM25 indexes are not built: %s', e)
         return False
     if tuple(int(part) for part in re.findall(r'\d+', version)[:3]) < BM25_MIN_QDRANT_VERSION:
         log.info(
@@ -160,7 +160,6 @@ class QdrantClient(VectorDBBase):
         self.bm25_ready: set[str] = set()
         if not self.QDRANT_URI:
             self.client = None
-            self.supports_bm25 = False
             return
 
         # Unified handling for either scheme
@@ -184,8 +183,7 @@ class QdrantClient(VectorDBBase):
                 api_key=self.QDRANT_API_KEY,
                 timeout=QDRANT_TIMEOUT,
             )
-        self.supports_bm25 = _supports_bm25(self.client)
-        if ENABLE_DB_MIGRATIONS and self.supports_bm25:
+        if ENABLE_DB_MIGRATIONS and _supports_bm25(self.client):
             _create_bm25_indexes(
                 self.QDRANT_URI, self.QDRANT_API_KEY, self.collection_prefix, self.QDRANT_ON_DISK, self.bm25_ready
             )
@@ -260,7 +258,7 @@ class QdrantClient(VectorDBBase):
                 on_disk=self.QDRANT_ON_DISK,
             ),
         )
-        if self.supports_bm25:
+        if _supports_bm25(self.client):
             self.client.create_payload_index(
                 collection_name=collection_name_with_prefix,
                 field_name=BM25_FIELD,
@@ -327,7 +325,7 @@ class QdrantClient(VectorDBBase):
         hybrid_bm25_weight: float = 0.5,
     ) -> Optional[SearchResult]:
         collection_name_full = f'{self.collection_prefix}_{collection_name}'
-        if not self.supports_bm25 or not self.has_collection(collection_name):
+        if not self.client or not self.has_collection(collection_name):
             return None
         if collection_name_full not in self.bm25_ready:
             if not _has_bm25_index(self.client, collection_name_full):

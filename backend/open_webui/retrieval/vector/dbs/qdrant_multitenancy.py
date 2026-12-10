@@ -90,10 +90,9 @@ class QdrantClient(VectorDBBase):
                 timeout=self.QDRANT_TIMEOUT,
             )
         )
-        self.supports_bm25 = _supports_bm25(self.client)
         # Collections whose BM25 index is complete.
         self.bm25_ready: set[str] = set()
-        if ENABLE_DB_MIGRATIONS and self.supports_bm25:
+        if ENABLE_DB_MIGRATIONS and _supports_bm25(self.client):
             _create_bm25_indexes(
                 self.QDRANT_URI, self.QDRANT_API_KEY, self.collection_prefix, self.QDRANT_ON_DISK, self.bm25_ready
             )
@@ -203,7 +202,7 @@ class QdrantClient(VectorDBBase):
                     on_disk=self.QDRANT_ON_DISK,
                 ),
             )
-        if self.supports_bm25:
+        if _supports_bm25(self.client):
             self.client.create_payload_index(
                 collection_name=mt_collection_name,
                 field_name=BM25_FIELD,
@@ -325,7 +324,7 @@ class QdrantClient(VectorDBBase):
         limit: int = 10,
         hybrid_bm25_weight: float = 0.5,
     ) -> Optional[SearchResult]:
-        if not self.client or not self.supports_bm25:
+        if not self.client:
             return None
         mt_collection, tenant_id = self._get_collection_and_tenant_id(collection_name)
         if not self.client.collection_exists(collection_name=mt_collection):
